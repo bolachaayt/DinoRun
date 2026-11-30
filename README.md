@@ -1,3 +1,3 @@
 # DinoRun
-Link do jogo: https://github.com/bolachaayt/DinoRun/
+Link do jogo: https://bolachaayt.github.io/DinoRun/?utm_source=chatgpt.com
 
