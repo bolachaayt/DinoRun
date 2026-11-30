@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dino Run - Jogo</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #11131a; color: #f5f5f5; font-family: system-ui, Arial, sans-serif;
+  }
+  .wrap { width: min(920px, 96vw); text-align: center; padding: 18px 0; }
+  h1 { margin: 0 0 6px; letter-spacing: 2px; }
+  p { margin: 0 0 16px; color: #aeb4c2; }
+  .game {
+    position: relative; border: 2px solid #353b4a; border-radius: 14px;
+    overflow: hidden; background: #f7f7f7; box-shadow: 0 18px 55px #0008;
+  }
+  canvas { display: block; width: 100%; height: auto; touch-action: manipulation; }
+  .overlay {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: #11131a55; color: #111; font-weight: 800; font-size: clamp(20px, 4vw, 34px);
+    text-shadow: 0 1px #fff; pointer-events: none;
+  }
+  .overlay.hidden { display: none; }
+  button {
+    margin-top: 14px; border: 0; border-radius: 10px; padding: 12px 22px;
+    background: #8b5cf6; color: white; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  button:hover { background: #7c3aed; }
+  .hint { margin-top: 10px; font-size: 13px; color: #aeb4c2; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🦖 DINO RUN</h1>
+  <p>Corra, pule e tente bater seu recorde!</p>
+  <div class="game">
+    <canvas id="game" width="900" height="300" aria-label="Jogo de dinossauro"></canvas>
+    <div id="overlay" class="overlay">Pressione ESPAÇO para começar</div>
+  </div>
+  <button id="start">Começar / Jogar novamente</button>
+  <div class="hint">Espaço, ↑, clique ou toque para pular • P para pausar</div>
+</div>
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const overlay = document.getElementById("overlay");
+const startBtn = document.getElementById("start");
+const W = canvas.width, H = canvas.height, ground = 245;
+let dino, obstacles, clouds, score, speed, frame, running, gameOver, paused;
+let best = Number(localStorage.getItem("dinoBest") || 0);
+
+function reset() {
+  dino = { x: 80, y: ground - 54, w: 46, h: 54, vy: 0, onGround: true };
+  obstacles = []; clouds = [{x: 250,y:55},{x:600,y:90},{x:820,y:45}];
+  score = 0; speed = 6; frame = 0; running = true; gameOver = false; paused = false;
+  overlay.classList.add("hidden");
+}
+function start() { reset(); loop(); }
+function jump() {
+  if (!running || gameOver) { start(); return; }
+  if (paused) return;
+  if (dino.onGround) { dino.vy = -14.5; dino.onGround = false; }
+}
+function drawDino() {
+  const x = dino.x, y = dino.y;
+  ctx.fillStyle = "#333b45";
+  // Corpo e cabeça em estilo pixel-art simples
+  ctx.fillRect(x+8,y+20,28,30); ctx.fillRect(x+22,y+3,25,25);
+  ctx.fillRect(x+34,y+0,13,10); ctx.fillRect(x+0,y+27,13,10);
+  ctx.fillStyle = "#f7f7f7"; ctx.fillRect(x+38,y+8,4,4);
+  ctx.fillStyle = "#333b45"; ctx.fillRect(x+13,y+48,9,6); ctx.fillRect(x+29,y+48,9,6);
+}
+function drawObstacle(o) {
+  ctx.fillStyle = "#2f855a";
+  ctx.fillRect(o.x+8,o.y,o.w-16,o.h);
+  ctx.fillRect(o.x,o.y+14,12,15);
+  ctx.fillRect(o.x+o.w-12,o.y+8,12,15);
+  ctx.fillStyle = "#246b48";
+  ctx.fillRect(o.x+12,o.y+5,5,10);
+}
+function draw() {
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = "#f7f7f7"; ctx.fillRect(0,0,W,H);
+  // Nuvens
+  ctx.fillStyle = "#d8dce2";
+  clouds.forEach(c => { ctx.fillRect(c.x,c.y,45,8); ctx.fillRect(c.x+10,c.y-8,22,8); });
+  // chão
+  ctx.strokeStyle = "#555"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0,ground); ctx.lineTo(W,ground); ctx.stroke();
+  ctx.fillStyle = "#aaa";
+  for (let i=0;i<12;i++) ctx.fillRect((i*100-(frame*speed)%100),ground+14,25,3);
+  drawDino();
+  obstacles.forEach(drawObstacle);
+  ctx.fillStyle = "#333"; ctx.font = "bold 22px monospace"; ctx.textAlign = "right";
+  ctx.fillText("PONTOS " + Math.floor(score).toString().padStart(5,"0"), W-24, 35);
+  ctx.fillText("RECORDE " + best.toString().padStart(5,"0"), W-24, 62);
+}
+function update() {
+  if (!running || paused || gameOver) return;
+  frame++; score += 0.12; speed = Math.min(13, 6 + score/100);
+  dino.vy += 0.7; dino.y += dino.vy;
+  if (dino.y >= ground-dino.h) { dino.y = ground-dino.h; dino.vy=0; dino.onGround=true; }
+  clouds.forEach(c => { c.x -= speed*0.25; if(c.x < -60) { c.x=W+Math.random()*150; c.y=35+Math.random()*70; } });
+  if (frame % Math.max(42, Math.floor(95-speed*3)) === 0) {
+    const h = 30 + Math.random()*25;
+    obstacles.push({x:W+20,y:ground-h,w:28+Math.random()*12,h});
+  }
+  obstacles.forEach(o => o.x -= speed);
+  obstacles = obstacles.filter(o => o.x+o.w > -10);
+  const hitbox = {x:dino.x+7,y:dino.y+6,w:dino.w-12,h:dino.h-8};
+  for (const o of obstacles) {
+    if (hitbox.x < o.x+o.w-3 && hitbox.x+hitbox.w > o.x+3 &&
+        hitbox.y < o.y+o.h && hitbox.y+hitbox.h > o.y) {
+      gameOver = true; running = false;
+      const finalScore = Math.floor(score);
+      if(finalScore > best) { best=finalScore; localStorage.setItem("dinoBest",best); }
+      overlay.textContent = "Fim de jogo! Pontos: " + finalScore;
+      overlay.classList.remove("hidden");
+      break;
+    }
+  }
+}
+function loop() { update(); draw(); if(running || paused) requestAnimationFrame(loop); }
+function togglePause() {
+  if (!running || gameOver) return;
+  paused = !paused;
+  overlay.textContent = paused ? "PAUSADO — pressione P" : "";
+  overlay.classList.toggle("hidden", !paused);
+  if (!paused) loop();
+}
+document.addEventListener("keydown", e => {
+  if (["Space","ArrowUp"].includes(e.code)) { e.preventDefault(); jump(); }
+  if (e.code === "KeyP") togglePause();
+});
+canvas.addEventListener("pointerdown", jump);
+startBtn.addEventListener("click", start);
+reset(); running=false; draw();
+</script>
+</body>
+</html>
